@@ -1,0 +1,55 @@
+name: AI Code Review
+description: >
+  Posts an OpenRouter-powered AI code review on a pull request. Supports
+  incremental re-reviews that only consider the diff since the last bot review.
+author: professor-eggs
+
+branding:
+  icon: eye
+  color: blue
+
+inputs:
+  github-token:
+    description: >
+      Token used to read the PR diff/comments and post the review comment.
+      Defaults to the workflow GITHUB_TOKEN. Needs pull-requests: write.
+    required: false
+    default: ${{ github.token }}
+  openrouter-api-key:
+    description: OpenRouter API key (store as a repo/org secret).
+    required: true
+  pr-number:
+    description: Pull request number to review.
+    required: false
+    default: ${{ github.event.pull_request.number }}
+  head-sha:
+    description: HEAD commit SHA of the PR branch (used for incremental markers).
+    required: false
+    default: ${{ github.event.pull_request.head.sha }}
+  model:
+    description: OpenRouter model id (e.g. deepseek/deepseek-v4-pro:floor).
+    required: false
+    default: deepseek/deepseek-v4-pro:floor
+  node-version:
+    description: Node.js version used to run the review script.
+    required: false
+    default: '22'
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v6
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Run Review Agent
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        OPENROUTER_API_KEY: ${{ inputs.openrouter-api-key }}
+        OPENROUTER_MODEL: ${{ inputs.model }}
+        PR_NUMBER: ${{ inputs.pr-number }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+        GITHUB_REPOSITORY: ${{ github.repository }}
+      run: node "${{ github.action_path }}/scripts/llm_review.js"
