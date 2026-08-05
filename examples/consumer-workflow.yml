@@ -1,0 +1,21 @@
+# Example consumer workflow
+#
+# Copy this file to YOUR repo as `.github/workflows/ai-review.yml`
+# (not into this action repo). Requires secret OPENROUTER_API_KEY.
+#
+name: AI Code Review
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize]
+
+jobs:
+  review:
+    uses: professor-eggs/gh-action-llm-review/.github/workflows/ai-review.yml@v1
+    secrets:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+    # Optional:
+    # with:
+    #   model: deepseek/deepseek-v4-pro:floor
+    #   continue-on-error: true

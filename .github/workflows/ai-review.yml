@@ -1,0 +1,86 @@
+name: AI Code Review
+
+# Reusable workflow — call from any repo:
+#
+#   jobs:
+#     review:
+#       uses: professor-eggs/gh-action-llm-review/.github/workflows/ai-review.yml@v1
+#       secrets:
+#         OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+#       # or: secrets: inherit
+#
+on:
+  workflow_call:
+    inputs:
+      model:
+        description: OpenRouter model id
+        type: string
+        required: false
+        default: deepseek/deepseek-v4-pro:floor
+      node-version:
+        description: Node.js version
+        type: string
+        required: false
+        default: '22'
+      continue-on-error:
+        description: Do not fail the caller workflow if the review fails
+        type: boolean
+        required: false
+        default: true
+    secrets:
+      OPENROUTER_API_KEY:
+        description: OpenRouter API key
+        required: true
+      # Optional override; defaults to the job GITHUB_TOKEN when omitted.
+      REVIEW_GITHUB_TOKEN:
+        description: 'Token with pull-requests: write (defaults to GITHUB_TOKEN)'
+        required: false
+
+# Cancel stale in-flight reviews when rapid pushes land on the same PR.
+concurrency:
+  group: ai-review-${{ github.repository }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ inputs.continue-on-error }}
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # Resolve this workflow's own repo + ref from github.workflow_ref so callers
+      # on @v1 / @v1.2.3 / @main always get matching scripts (no hard-coded tag).
+      # workflow_ref looks like:
+      #   owner/repo/.github/workflows/ai-review.yml@refs/tags/v1
+      - name: Resolve action source
+        id: src
+        shell: bash
+        run: |
+          ref_full='${{ github.workflow_ref }}'
+          repo="${ref_full%%/.github/*}"
+          ref="${ref_full#*@}"
+          echo "repo=${repo}" >> "$GITHUB_OUTPUT"
+          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
+          echo "Using ${repo}@${ref}"
+
+      - name: Checkout review action
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ steps.src.outputs.repo }}
+          ref: ${{ steps.src.outputs.ref }}
+          path: _ai_review
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Run Review Agent
+        env:
+          GITHUB_TOKEN: ${{ secrets.REVIEW_GITHUB_TOKEN || github.token }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENROUTER_MODEL: ${{ inputs.model }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node _ai_review/scripts/llm_review.js
